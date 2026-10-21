@@ -202,25 +202,52 @@ namespace PlateDelivery.Web.Pages.Leon.TopYarTmps
                                         group.Sum(group => long.Parse(group.Amount)) != srvc.Amount &&
                                             group.Any(group => group.ProvinceCode != "Except")))
                                     {
+                                        //احتمالا برای خدمت های ضریب دار استفاده شده است
                                         var ratio = _serviceCodingService.GetByServiceCode(srvc.ServiceCode).Select(s => s.Ratio).FirstOrDefault();
 
                                         if (ratio)
                                         {
-                                            var transactions = TopYarTmpViewModel.TopYarTmps.GroupBy(s => new { s.RetrivalRef, s.ServiceCode })
+                                            if (srvc.Cnt > 1)
+                                            {
+                                                var ratioServices = _serviceCodingService.GetByServiceCode(srvc.ServiceCode);
+                                                if (ratioServices != null && ratioServices.Count > 1)
+                                                {
+                                                    var transactions = TopYarTmpViewModel.TopYarTmps.GroupBy(s => new { s.RetrivalRef, s.ServiceCode, s.Amount })
+                                                            .Where(group => group.Key.ServiceCode == srvc.ServiceCode &&
+                                                                        group.Any(group => group.ProvinceCode != "Except")).ToList();
+
+                                                    foreach (var ratioService in ratioServices)
+                                                    {
+                                                        foreach (var trans in transactions.ToList())
+                                                        {
+                                                            var amount = trans.Select(t => t.Amount).FirstOrDefault();
+                                                            if ((long.Parse(amount) % ratioService.Amount == 0) || (long.Parse(amount) % ratioService.OldAmount == 0))
+                                                            {
+                                                                transactions.Remove(trans);
+                                                            }
+                                                        }
+                                                    }
+                                                    incompatibleRRN.AddRange(transactions.Select(s => s.Key.RetrivalRef).ToList());
+                                                }
+                                            }
+                                            else
+                                            {
+                                                var transactions = TopYarTmpViewModel.TopYarTmps.GroupBy(s => new { s.RetrivalRef, s.ServiceCode })
                                                 .Where(group => group.Key.ServiceCode == srvc.ServiceCode &&
                                                     (group.Sum(group => long.Parse(group.Amount)) != srvc.Amount ||
                                                         group.Sum(group => long.Parse(group.Amount)) != srvc.OldAmount) &&
                                                             group.Any(group => group.ProvinceCode != "Except")).ToList();
 
-                                            foreach (var trans in transactions.ToList())
-                                            {
-                                                var amount = trans.Select(t => t.Amount).FirstOrDefault();
-                                                if ((long.Parse(amount) % srvc.Amount == 0) || (long.Parse(amount) % srvc.OldAmount == 0))
+                                                foreach (var trans in transactions.ToList())
                                                 {
-                                                    transactions.Remove(trans);
+                                                    var amount = trans.Select(t => t.Amount).FirstOrDefault();
+                                                    if ((long.Parse(amount) % srvc.Amount == 0) || (long.Parse(amount) % srvc.OldAmount == 0))
+                                                    {
+                                                        transactions.Remove(trans);
+                                                    }
                                                 }
+                                                incompatibleRRN.AddRange(transactions.Select(s => s.Key.RetrivalRef).ToList());
                                             }
-                                            incompatibleRRN.AddRange(transactions.Select(s => s.Key.RetrivalRef).ToList());
                                         }
                                         else
                                         {

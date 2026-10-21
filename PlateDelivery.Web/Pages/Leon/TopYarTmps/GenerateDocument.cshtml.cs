@@ -99,9 +99,51 @@ namespace PlateDelivery.Web.Pages.Leon.TopYarTmps
                                 if (!trueTax.Contains(false))
                                 {
                                     //if True Register document with 5 rows
-                                    long order = _documentService.CreateDocument(item, serviceCode, MaxOrder);
-                                    if (order > 0)
-                                        Ids.Add(item.Id);
+                                    if (serviceCode.All(s => s.Ratio))
+                                    {
+                                        var firstService = serviceCode.FirstOrDefault();
+                                        var lastService = serviceCode.LastOrDefault();
+                                        if ((long.Parse(item.Amount) % long.Parse(firstService.Amount) == 0) ||
+                                            (long.Parse(item.Amount) % long.Parse(firstService.OldAmount) == 0))
+                                        {
+                                            long order = _documentService.CreateDocument(item, firstService, MaxOrder);
+                                            if (order > 0)
+                                                Ids.Add(item.Id);
+                                        }
+
+                                        if ((long.Parse(item.Amount) % long.Parse(lastService.Amount) == 0) ||
+                                            (long.Parse(item.Amount) % long.Parse(lastService.OldAmount) == 0))
+                                        {
+                                            long order = _documentService.CreateDocument(item, lastService, MaxOrder);
+                                            if (order > 0)
+                                                Ids.Add(item.Id);
+                                        }
+                                    }
+                                    else
+                                    {
+                                        if(serviceCode.Any(s => s.Amount == item.Amount) || serviceCode.Any(s => s.OldAmount == item.Amount))
+                                        {
+                                            var selectedService = serviceCode.FirstOrDefault(s => s.Amount == item.Amount || s.OldAmount == item.Amount);
+                                            if(selectedService != null)
+                                            {
+                                                long order = _documentService.CreateDocument(item, selectedService, MaxOrder);
+                                                if (order > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+                                            
+                                        }
+                                        else
+                                        {
+                                            var serviceAmountSum = serviceCode.Sum(s => long.Parse(s.Amount));
+                                            var serviceOldAmountSum = serviceCode.Sum(s => long.Parse(s.OldAmount));
+                                            if(item.Amount == serviceAmountSum.ToString() || item.Amount == serviceOldAmountSum.ToString())
+                                            {
+                                                long order = _documentService.CreateDocument(item, serviceCode, MaxOrder);
+                                                if (order > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+                                        }
+                                    }
                                 }
 
                                 //یعنی حداقل یکی از وضعیت مالیات ها صفر است
@@ -182,55 +224,128 @@ namespace PlateDelivery.Web.Pages.Leon.TopYarTmps
 
                             case 4:
                                 {
-
                                     var serviceAmountSum = serviceCode.Sum(s => long.Parse(s.Amount));
                                     var serviceOldAmountSum = serviceCode.Sum(s => long.Parse(s.OldAmount));
                                     var partialService = serviceCode.FirstOrDefault(s => s.CertainId == 2 && !s.IncludeTax);
                                     var reminderServices = serviceCode.Where(s => s.Id != partialService.Id).ToList();
 
-                                    //برای حالتی که مبلغ راهور در دل حساب موسسه باشد
-                                    if (item.Amount == serviceAmountSum.ToString())
+                                    if (serviceCode.Any(s => s.Amount == item.Amount) || serviceCode.Any(s => s.OldAmount == item.Amount))
                                     {
-                                        long ordrr = _documentService.CreateTaxDocument(item, serviceCode, MaxOrder);
-                                        if (ordrr > 0)
-                                            Ids.Add(item.Id);
+                                        var selectedService = serviceCode.FirstOrDefault(s => s.Amount == item.Amount) ??
+                                            serviceCode.FirstOrDefault(s => s.OldAmount == item.Amount);
+                                        if (selectedService.CertainId == 2)
+                                        {
+                                            if (selectedService.CertainId == 2)
+                                            {
+                                                if (selectedService.IncludeTax)
+                                                {
+                                                    long ordrr = _documentService.CreateDocument(item, selectedService, MaxOrder);
+                                                    if (ordrr > 0)
+                                                        Ids.Add(item.Id);
+                                                }
+                                                else
+                                                {
+                                                    long ordrr = _documentService.CreateIncomeDocument(item, selectedService, MaxOrder);
+                                                    if (ordrr > 0)
+                                                        Ids.Add(item.Id);
+                                                }
+                                            }
+                                        }
                                     }
 
-                                    else if (item.Amount == serviceOldAmountSum.ToString())
-                                    {
-                                        long srvcOldAmount = 0;
-                                        foreach (var srvv in reminderServices)
-                                            srvcOldAmount += long.Parse(srvv.Amount);
-                                        item.SetAmount(srvcOldAmount.ToString());
-                                        long ordrr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
-                                        if (ordrr > 0)
-                                            Ids.Add(item.Id);
-                                    }
-
-                                    //برای حالتی که مبلغ مربوط به راهور جدا باشد
                                     else
                                     {
-                                        if (item.Amount == partialService.Amount ||
-                                            item.Amount == partialService.OldAmount)
+                                        var incomeServices = serviceCode.Where(s => s.CertainId == 2 && s.IncludeTax == true).ToList();
+                                        var bonyadService = serviceCode.FirstOrDefault(s => s.CertainId == 5);
+                                        if (incomeServices.Count == 2 && bonyadService != null)
                                         {
-                                            long ordr = _documentService.CreateIncomeDocument(item, partialService, MaxOrder);
-                                            if (ordr > 0)
-                                                Ids.Add(item.Id);
+                                            // برای حالتی که یک رکورد دیون داشته باشیم و رکورد بعدی جمع 3 آیتم باقیمانده سرویس باشد
+                                            if ((serviceAmountSum - long.Parse(incomeServices.First().Amount)) == long.Parse(item.Amount) ||
+                                               (serviceAmountSum - long.Parse(incomeServices.First().Amount)) == long.Parse(item.Amount))
+                                            {
+                                                var remindingService = serviceCode.Where(s => s.Id != incomeServices.First().Id).ToList();
+                                                long ordr = _documentService.CreateTaxDocument(item, remindingService, MaxOrder);
+                                                if (ordr > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+
+                                            // برای حالتی که یک رکورد دیون داشته باشیم و رکورد بعدی جمع 3 آیتم باقیمانده سرویس باشد
+                                            if ((serviceAmountSum - long.Parse(incomeServices.Last().Amount)) == long.Parse(item.Amount) ||
+                                                (serviceAmountSum - long.Parse(incomeServices.Last().Amount)) == long.Parse(item.Amount))
+                                            {
+                                                var remindingService = serviceCode.Where(s => s.Id != incomeServices.Last().Id).ToList();
+                                                long ordr = _documentService.CreateTaxDocument(item, remindingService, MaxOrder);
+                                                if (ordr > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+
+                                            //برای حالتی است که 3 رکورد ورودی داریم و کد بستانگاران بنیاد با درآمد جمع شده باشد
+                                            if ((long.Parse(bonyadService.Amount) + long.Parse(incomeServices.First().Amount)) == long.Parse(item.Amount) ||
+                                               (long.Parse(bonyadService.OldAmount) + long.Parse(incomeServices.First().OldAmount)) == long.Parse(item.Amount))
+                                            {
+                                                var remindingService = reminderServices.Where(s => s.Id != incomeServices.Last().Id).ToList();
+                                                long ordr = _documentService.CreateTaxDocument(item, remindingService, MaxOrder);
+                                                if (ordr > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+
+                                            //برای حالتی است که 3 رکورد ورودی داریم و کد بستانگاران بنیاد با درآمد جمع شده باشد
+                                            if ((long.Parse(bonyadService.Amount) + long.Parse(incomeServices.Last().Amount)) == long.Parse(item.Amount) ||
+                                               (long.Parse(bonyadService.OldAmount) + long.Parse(incomeServices.Last().OldAmount)) == long.Parse(item.Amount))
+                                            {
+                                                var remindingService = reminderServices.Where(s => s.Id != incomeServices.First().Id).ToList();
+                                                long ordr = _documentService.CreateTaxDocument(item, remindingService, MaxOrder);
+                                                if (ordr > 0)
+                                                    Ids.Add(item.Id);
+                                            }
                                         }
 
-                                        long srvcAmount = 0, servcOldAmount = 0;
-                                        foreach (var srvv in reminderServices)
-                                        {
-                                            srvcAmount += long.Parse(srvv.Amount);
-                                            servcOldAmount += long.Parse(srvv.OldAmount);
-                                        }
-                                        if (item.Amount == srvcAmount.ToString() || item.Amount == servcOldAmount.ToString())
-                                        {
-                                            long ordr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
-                                            if (ordr > 0)
-                                                Ids.Add(item.Id);
-                                        }
                                     }
+
+                                    #region OldClaculato
+                                    //برای حالتی که مبلغ راهور در دل حساب موسسه باشد
+                                    //if (item.Amount == serviceAmountSum.ToString())
+                                    //{
+                                    //    long ordrr = _documentService.CreateTaxDocument(item, serviceCode, MaxOrder);
+                                    //    if (ordrr > 0)
+                                    //        Ids.Add(item.Id);
+                                    //}
+
+                                    //else if (item.Amount == serviceOldAmountSum.ToString())
+                                    //{
+                                    //    long srvcOldAmount = 0;
+                                    //    foreach (var srvv in reminderServices)
+                                    //        srvcOldAmount += long.Parse(srvv.Amount);
+                                    //    item.SetAmount(srvcOldAmount.ToString());
+                                    //    long ordrr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
+                                    //    if (ordrr > 0)
+                                    //        Ids.Add(item.Id);
+                                    //}
+
+                                    //برای حالتی که مبلغ مربوط به راهور جدا باشد
+                                    //else
+                                    //{
+                                    //    if (item.Amount == partialService.Amount || item.Amount == partialService.OldAmount)
+                                    //    {
+                                    //        long ordr = _documentService.CreateIncomeDocument(item, partialService, MaxOrder);
+                                    //        if (ordr > 0)
+                                    //            Ids.Add(item.Id);
+                                    //    }
+
+                                    //    long srvcAmount = 0, servcOldAmount = 0;
+                                    //    foreach (var srvv in reminderServices)
+                                    //    {
+                                    //        srvcAmount += long.Parse(srvv.Amount);
+                                    //        servcOldAmount += long.Parse(srvv.OldAmount);
+                                    //    }
+                                    //    if (item.Amount == srvcAmount.ToString() || item.Amount == servcOldAmount.ToString())
+                                    //    {
+                                    //        long ordr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
+                                    //        if (ordr > 0)
+                                    //            Ids.Add(item.Id);
+                                    //    }
+                                    //}
+                                    #endregion
                                 }
 
                                 break;
@@ -242,101 +357,359 @@ namespace PlateDelivery.Web.Pages.Leon.TopYarTmps
                                     var partialService = serviceCode.FirstOrDefault(s => s.CertainId == 2 && !s.IncludeTax);
                                     var reminderServices = serviceCode.Where(s => s.Id != partialService.Id).ToList();
 
-                                    //برای حالتی که مبلغ راهور در دل حساب موسسه باشد
-                                    if (item.Amount == serviceAmountSum.ToString())
+                                    if (serviceCode.Any(s => s.Amount == item.Amount) || serviceCode.Any(s => s.OldAmount == item.Amount))
                                     {
-                                        long ordrr = _documentService.CreateTaxDocument(item, serviceCode, MaxOrder);
-                                        if (ordrr > 0)
-                                            Ids.Add(item.Id);
+                                        var selectedService = serviceCode.FirstOrDefault(s => s.Amount == item.Amount) ??
+                                            serviceCode.FirstOrDefault(s => s.OldAmount == item.Amount);
+                                        if (selectedService.CertainId == 2)
+                                        {
+                                            if (selectedService.IncludeTax)
+                                            {
+                                                long ordrr = _documentService.CreateDocument(item, selectedService, MaxOrder);
+                                                if (ordrr > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+                                            else
+                                            {
+                                                long ordrr = _documentService.CreateIncomeDocument(item, selectedService, MaxOrder);
+                                                if (ordrr > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+                                        }
                                     }
 
-                                    else if (item.Amount == serviceOldAmountSum.ToString())
-                                    {
-                                        long srvcOldAmount = 0;
-                                        foreach (var srvv in reminderServices)
-                                            srvcOldAmount += long.Parse(srvv.Amount);
-                                        item.SetAmount(srvcOldAmount.ToString());
-                                        long ordrr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
-                                        if (ordrr > 0)
-                                            Ids.Add(item.Id);
-                                    }
-
-                                    //برای حالتی که مبلغ مربوط به راهور جدا باشد
                                     else
                                     {
-                                        if (item.Amount == partialService.Amount ||
-                                            item.Amount == partialService.OldAmount)
+                                        var incomeServices = serviceCode.Where(s => s.CertainId == 2 && s.IncludeTax == true).ToList();
+                                        var bonyadService = serviceCode.FirstOrDefault(s => s.CertainId == 5);
+                                        if (incomeServices.Count >= 2 && bonyadService != null)
                                         {
-                                            long ordr = _documentService.CreateIncomeDocument(item, partialService, MaxOrder);
-                                            if (ordr > 0)
-                                                Ids.Add(item.Id);
+                                            // === حالت ۱: یک income حذف بشه و مجموع بقیه (بدون بنیاد) با مبلغ آیتم برابر باشه ===
+                                            // (این همون حالتی بود که قبلاً فقط برای Count==3 چک می‌کردی)
+                                            foreach (var excluded in incomeServices)
+                                            {
+                                                var remainingSum = serviceAmountSum - long.Parse(excluded.Amount);
+                                                var remainingOldSum = serviceOldAmountSum - long.Parse(excluded.OldAmount);
+
+                                                if (remainingSum == long.Parse(item.Amount) || remainingOldSum == long.Parse(item.Amount))
+                                                {
+                                                    var remindingService = serviceCode.Where(s => s.Id != excluded.Id).ToList();
+                                                    long ordr = _documentService.CreateTaxDocument(item, remindingService, MaxOrder);
+                                                    if (ordr > 0)
+                                                        Ids.Add(item.Id);
+                                                    break; // بعد از اولین موفقیت، بقیه رو چک نکن
+                                                }
+                                            }
+
+                                            // === حالت ۲: bonyad + همه income ها منهای یکی == item.Amount ===
+                                            // یعنی bonyadService.Amount + (incomeServices.Count - 1) تا income
+                                            if (!Ids.Contains(item.Id))
+                                            {
+                                                var incomeSum = incomeServices.Sum(s => long.Parse(s.Amount));
+                                                var incomeOldSum = incomeServices.Sum(s => long.Parse(s.OldAmount));
+                                                var bonyadAmount = long.Parse(bonyadService.Amount);
+                                                var bonyadOldAmount = long.Parse(bonyadService.OldAmount);
+
+                                                foreach (var excluded in incomeServices)
+                                                {
+                                                    // جمع bonyad + همه income ها به جز excluded
+                                                    var combinedAmount = bonyadAmount + (incomeSum - long.Parse(excluded.Amount));
+                                                    var combinedOldAmount = bonyadOldAmount + (incomeOldSum - long.Parse(excluded.OldAmount));
+
+                                                    if (combinedAmount == long.Parse(item.Amount) || combinedOldAmount == long.Parse(item.Amount))
+                                                    {
+                                                        // bonyad و excluded از سند حذف میشن، بقیه income ها + سایر سرویس‌ها وارد میشن
+                                                        var incomeForRemoveService = serviceCode.FirstOrDefault(s => s.CertainId == 2 && !s.IncludeTax);
+                                                        var remindingService = serviceCode
+                                                            .Where(s => s.Id != excluded.Id && s.Id != incomeForRemoveService.Id)
+                                                            .ToList();
+
+                                                        long ordr = _documentService.CreateTaxDocument(item, remindingService, MaxOrder);
+                                                        if (ordr > 0)
+                                                            Ids.Add(item.Id);
+                                                        break;
+                                                    }
+                                                }
+                                            }
                                         }
 
-                                        long srvcAmount = 0, servcOldAmount = 0;
-                                        foreach (var srvv in reminderServices)
-                                        {
-                                            srvcAmount += long.Parse(srvv.Amount);
-                                            servcOldAmount += long.Parse(srvv.OldAmount);
-                                        }
-                                        if (item.Amount == srvcAmount.ToString() || item.Amount == servcOldAmount.ToString())
-                                        {
-                                            long ordr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
-                                            if (ordr > 0)
-                                                Ids.Add(item.Id);
-                                        }
                                     }
+
+                                    #region OldCalculate
+                                    //var serviceAmountSum = serviceCode.Sum(s => long.Parse(s.Amount));
+                                    //var serviceOldAmountSum = serviceCode.Sum(s => long.Parse(s.OldAmount));
+                                    //var partialService = serviceCode.FirstOrDefault(s => s.CertainId == 2 && !s.IncludeTax);
+                                    //var reminderServices = serviceCode.Where(s => s.Id != partialService.Id).ToList();
+
+                                    ////برای حالتی که مبلغ راهور در دل حساب موسسه باشد
+                                    //if (item.Amount == serviceAmountSum.ToString())
+                                    //{
+                                    //    long ordrr = _documentService.CreateTaxDocument(item, serviceCode, MaxOrder);
+                                    //    if (ordrr > 0)
+                                    //        Ids.Add(item.Id);
+                                    //}
+
+                                    //else if (item.Amount == serviceOldAmountSum.ToString())
+                                    //{
+                                    //    long srvcOldAmount = 0;
+                                    //    foreach (var srvv in reminderServices)
+                                    //        srvcOldAmount += long.Parse(srvv.Amount);
+                                    //    item.SetAmount(srvcOldAmount.ToString());
+                                    //    long ordrr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
+                                    //    if (ordrr > 0)
+                                    //        Ids.Add(item.Id);
+                                    //}
+
+                                    ////برای حالتی که مبلغ مربوط به راهور جدا باشد
+                                    //else
+                                    //{
+                                    //    if (item.Amount == partialService.Amount ||
+                                    //        item.Amount == partialService.OldAmount)
+                                    //    {
+                                    //        long ordr = _documentService.CreateIncomeDocument(item, partialService, MaxOrder);
+                                    //        if (ordr > 0)
+                                    //            Ids.Add(item.Id);
+                                    //    }
+
+                                    //    long srvcAmount = 0, servcOldAmount = 0;
+                                    //    foreach (var srvv in reminderServices)
+                                    //    {
+                                    //        srvcAmount += long.Parse(srvv.Amount);
+                                    //        servcOldAmount += long.Parse(srvv.OldAmount);
+                                    //    }
+                                    //    if (item.Amount == srvcAmount.ToString() || item.Amount == servcOldAmount.ToString())
+                                    //    {
+                                    //        long ordr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
+                                    //        if (ordr > 0)
+                                    //            Ids.Add(item.Id);
+                                    //    }
+                                    //}
+                                    #endregion
+
                                 }
                                 break;
 
                             case 6:
+                                {
+                                    #region OldCalculate
+                                    //var serviceAmountSum = serviceCode.Sum(s => long.Parse(s.Amount));
+                                    //var serviceOldAmountSum = serviceCode.Sum(s => long.Parse(s.OldAmount));
+                                    //var partialService = serviceCode.FirstOrDefault(s => s.CertainId == 2 && !s.IncludeTax);
+                                    //var reminderServices = serviceCode.Where(s => s.Id != partialService.Id).ToList();
+
+                                    ////برای حالتی که مبلغ راهور در دل حساب موسسه باشد
+                                    //if (item.Amount == serviceAmountSum.ToString())
+                                    //{
+                                    //    long ordrr = _documentService.CreateTaxDocument(item, serviceCode, MaxOrder);
+                                    //    if (ordrr > 0)
+                                    //        Ids.Add(item.Id);
+                                    //}
+
+                                    //else if (item.Amount == serviceOldAmountSum.ToString())
+                                    //{
+                                    //    long srvcOldAmount = 0;
+                                    //    foreach (var srvv in reminderServices)
+                                    //        srvcOldAmount += long.Parse(srvv.Amount);
+                                    //    item.SetAmount(srvcOldAmount.ToString());
+                                    //    long ordrr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
+                                    //    if (ordrr > 0)
+                                    //        Ids.Add(item.Id);
+                                    //}
+
+                                    ////برای حالتی که مبلغ مربوط به راهور جدا باشد
+                                    //else
+                                    //{
+                                    //    if (item.Amount == partialService.Amount ||
+                                    //        item.Amount == partialService.OldAmount)
+                                    //    {
+                                    //        long ordr = _documentService.CreateIncomeDocument(item, partialService, MaxOrder);
+                                    //        if (ordr > 0)
+                                    //            Ids.Add(item.Id);
+                                    //    }
+
+                                    //    long srvcAmount = 0, servcOldAmount = 0;
+                                    //    foreach (var srvv in reminderServices)
+                                    //    {
+                                    //        srvcAmount += long.Parse(srvv.Amount);
+                                    //        servcOldAmount += long.Parse(srvv.OldAmount);
+                                    //    }
+                                    //    if (item.Amount == srvcAmount.ToString() || item.Amount == servcOldAmount.ToString())
+                                    //    {
+                                    //        long ordr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
+                                    //        if (ordr > 0)
+                                    //            Ids.Add(item.Id);
+                                    //    }
+                                    //}
+                                    #endregion
+
+                                    var serviceAmountSum = serviceCode.Sum(s => long.Parse(s.Amount));
+                                    var serviceOldAmountSum = serviceCode.Sum(s => long.Parse(s.OldAmount));
+                                    var partialService = serviceCode.FirstOrDefault(s => s.CertainId == 2 && !s.IncludeTax);
+                                    var reminderServices = serviceCode.Where(s => s.Id != partialService.Id).ToList();
+
+                                    if (serviceCode.Any(s => s.Amount == item.Amount) || serviceCode.Any(s => s.OldAmount == item.Amount))
+                                    {
+                                        var selectedService = serviceCode.FirstOrDefault(s => s.Amount == item.Amount) ??
+                                            serviceCode.FirstOrDefault(s => s.OldAmount == item.Amount);
+                                        if (selectedService.CertainId == 2)
+                                        {
+                                            if (selectedService.IncludeTax)
+                                            {
+                                                long ordrr = _documentService.CreateDocument(item, selectedService, MaxOrder);
+                                                if (ordrr > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+                                            else
+                                            {
+                                                long ordrr = _documentService.CreateIncomeDocument(item, selectedService, MaxOrder);
+                                                if (ordrr > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+                                        }
+                                    }
+
+                                    else
+                                    {
+                                        var incomeServices = serviceCode.Where(s => s.CertainId == 2 && s.IncludeTax == true).ToList();
+                                        var bonyadService = serviceCode.FirstOrDefault(s => s.CertainId == 5);
+                                        if (incomeServices.Count >= 2 && bonyadService != null)
+                                        {
+                                            // === حالت ۱: یک income حذف بشه و مجموع بقیه (بدون بنیاد) با مبلغ آیتم برابر باشه ===
+                                            // (این همون حالتی بود که قبلاً فقط برای Count==3 چک می‌کردی)
+                                            foreach (var excluded in incomeServices)
+                                            {
+                                                var remainingSum = serviceAmountSum - long.Parse(excluded.Amount);
+                                                var remainingOldSum = serviceOldAmountSum - long.Parse(excluded.OldAmount);
+
+                                                if (remainingSum == long.Parse(item.Amount) || remainingOldSum == long.Parse(item.Amount))
+                                                {
+                                                    var remindingService = serviceCode.Where(s => s.Id != excluded.Id).ToList();
+                                                    long ordr = _documentService.CreateTaxDocument(item, remindingService, MaxOrder);
+                                                    if (ordr > 0)
+                                                        Ids.Add(item.Id);
+                                                    break; // بعد از اولین موفقیت، بقیه رو چک نکن
+                                                }
+                                            }
+
+                                            // === حالت ۲: bonyad + همه income ها منهای یکی == item.Amount ===
+                                            // یعنی bonyadService.Amount + (incomeServices.Count - 1) تا income
+                                            if (!Ids.Contains(item.Id))
+                                            {
+                                                var incomeSum = incomeServices.Sum(s => long.Parse(s.Amount));
+                                                var incomeOldSum = incomeServices.Sum(s => long.Parse(s.OldAmount));
+                                                var bonyadAmount = long.Parse(bonyadService.Amount);
+                                                var bonyadOldAmount = long.Parse(bonyadService.OldAmount);
+
+                                                foreach (var excluded in incomeServices)
+                                                {
+                                                    // جمع bonyad + همه income ها به جز excluded
+                                                    var combinedAmount = bonyadAmount + (incomeSum - long.Parse(excluded.Amount));
+                                                    var combinedOldAmount = bonyadOldAmount + (incomeOldSum - long.Parse(excluded.OldAmount));
+
+                                                    if (combinedAmount == long.Parse(item.Amount) || combinedOldAmount == long.Parse(item.Amount))
+                                                    {
+                                                        // bonyad و excluded از سند حذف میشن، بقیه income ها + سایر سرویس‌ها وارد میشن
+                                                        var incomeForRemoveService = serviceCode.FirstOrDefault(s => s.CertainId == 2 && !s.IncludeTax);
+                                                        var remindingService = serviceCode
+                                                            .Where(s => s.Id != excluded.Id && s.Id != incomeForRemoveService.Id)
+                                                            .ToList();
+
+                                                        long ordr = _documentService.CreateTaxDocument(item, remindingService, MaxOrder);
+                                                        if (ordr > 0)
+                                                            Ids.Add(item.Id);
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                    }
+                                }
+                                break;
+
+                            case 7:
                                 {
                                     var serviceAmountSum = serviceCode.Sum(s => long.Parse(s.Amount));
                                     var serviceOldAmountSum = serviceCode.Sum(s => long.Parse(s.OldAmount));
                                     var partialService = serviceCode.FirstOrDefault(s => s.CertainId == 2 && !s.IncludeTax);
                                     var reminderServices = serviceCode.Where(s => s.Id != partialService.Id).ToList();
 
-                                    //برای حالتی که مبلغ راهور در دل حساب موسسه باشد
-                                    if (item.Amount == serviceAmountSum.ToString())
+                                    if (serviceCode.Any(s => s.Amount == item.Amount) || serviceCode.Any(s => s.OldAmount == item.Amount))
                                     {
-                                        long ordrr = _documentService.CreateTaxDocument(item, serviceCode, MaxOrder);
-                                        if (ordrr > 0)
-                                            Ids.Add(item.Id);
+                                        var selectedService = serviceCode.FirstOrDefault(s => s.Amount == item.Amount) ??
+                                            serviceCode.FirstOrDefault(s => s.OldAmount == item.Amount);
+                                        if (selectedService.CertainId == 2)
+                                        {
+                                            if (selectedService.IncludeTax)
+                                            {
+                                                long ordrr = _documentService.CreateDocument(item, selectedService, MaxOrder);
+                                                if (ordrr > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+                                            else
+                                            {
+                                                long ordrr = _documentService.CreateIncomeDocument(item, selectedService, MaxOrder);
+                                                if (ordrr > 0)
+                                                    Ids.Add(item.Id);
+                                            }
+                                        }
                                     }
 
-                                    else if (item.Amount == serviceOldAmountSum.ToString())
-                                    {
-                                        long srvcOldAmount = 0;
-                                        foreach (var srvv in reminderServices)
-                                            srvcOldAmount += long.Parse(srvv.Amount);
-                                        item.SetAmount(srvcOldAmount.ToString());
-                                        long ordrr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
-                                        if (ordrr > 0)
-                                            Ids.Add(item.Id);
-                                    }
-
-                                    //برای حالتی که مبلغ مربوط به راهور جدا باشد
                                     else
                                     {
-                                        if (item.Amount == partialService.Amount ||
-                                            item.Amount == partialService.OldAmount)
+                                        var incomeServices = serviceCode.Where(s => s.CertainId == 2 && s.IncludeTax == true).ToList();
+                                        var bonyadService = serviceCode.FirstOrDefault(s => s.CertainId == 5);
+                                        if (incomeServices.Count >= 2 && bonyadService != null)
                                         {
-                                            long ordr = _documentService.CreateIncomeDocument(item, partialService, MaxOrder);
-                                            if (ordr > 0)
-                                                Ids.Add(item.Id);
+                                            // === حالت ۱: یک income حذف بشه و مجموع بقیه (بدون بنیاد) با مبلغ آیتم برابر باشه ===
+                                            // (این همون حالتی بود که قبلاً فقط برای Count==3 چک می‌کردی)
+                                            foreach (var excluded in incomeServices)
+                                            {
+                                                var remainingSum = serviceAmountSum - long.Parse(excluded.Amount);
+                                                var remainingOldSum = serviceOldAmountSum - long.Parse(excluded.OldAmount);
+
+                                                if (remainingSum == long.Parse(item.Amount) || remainingOldSum == long.Parse(item.Amount))
+                                                {
+                                                    var remindingService = serviceCode.Where(s => s.Id != excluded.Id).ToList();
+                                                    long ordr = _documentService.CreateTaxDocument(item, remindingService, MaxOrder);
+                                                    if (ordr > 0)
+                                                        Ids.Add(item.Id);
+                                                    break; // بعد از اولین موفقیت، بقیه رو چک نکن
+                                                }
+                                            }
+
+                                            // === حالت ۲: bonyad + همه income ها منهای یکی == item.Amount ===
+                                            // یعنی bonyadService.Amount + (incomeServices.Count - 1) تا income
+                                            if (!Ids.Contains(item.Id))
+                                            {
+                                                var incomeSum = incomeServices.Sum(s => long.Parse(s.Amount));
+                                                var incomeOldSum = incomeServices.Sum(s => long.Parse(s.OldAmount));
+                                                var bonyadAmount = long.Parse(bonyadService.Amount);
+                                                var bonyadOldAmount = long.Parse(bonyadService.OldAmount);
+
+                                                foreach (var excluded in incomeServices)
+                                                {
+                                                    // جمع bonyad + همه income ها به جز excluded
+                                                    var combinedAmount = bonyadAmount + (incomeSum - long.Parse(excluded.Amount));
+                                                    var combinedOldAmount = bonyadOldAmount + (incomeOldSum - long.Parse(excluded.OldAmount));
+
+                                                    if (combinedAmount == long.Parse(item.Amount) || combinedOldAmount == long.Parse(item.Amount))
+                                                    {
+                                                        // bonyad و excluded از سند حذف میشن، بقیه income ها + سایر سرویس‌ها وارد میشن
+                                                        var incomeForRemoveService = serviceCode.FirstOrDefault(s => s.CertainId == 2 && !s.IncludeTax);
+                                                        var remindingService = serviceCode
+                                                            .Where(s => s.Id != excluded.Id && s.Id != incomeForRemoveService.Id)
+                                                            .ToList();
+
+                                                        long ordr = _documentService.CreateTaxDocument(item, remindingService, MaxOrder);
+                                                        if (ordr > 0)
+                                                            Ids.Add(item.Id);
+                                                        break;
+                                                    }
+                                                }
+                                            }
                                         }
 
-                                        long srvcAmount = 0, servcOldAmount = 0;
-                                        foreach (var srvv in reminderServices)
-                                        {
-                                            srvcAmount += long.Parse(srvv.Amount);
-                                            servcOldAmount += long.Parse(srvv.OldAmount);
-                                        }
-                                        if (item.Amount == srvcAmount.ToString() || item.Amount == servcOldAmount.ToString())
-                                        {
-                                            long ordr = _documentService.CreateTaxDocument(item, reminderServices, MaxOrder);
-                                            if (ordr > 0)
-                                                Ids.Add(item.Id);
-                                        }
                                     }
                                 }
                                 break;

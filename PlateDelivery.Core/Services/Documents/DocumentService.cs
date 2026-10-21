@@ -271,25 +271,29 @@ internal class DocumentService : IDocumentService
 
                     if (long.Parse(topYar.Amount) == serviceAmount)
                     {
-                        decimal income = (decimal.Parse(service.Amount) * 100) / 110;
-                        decimal tax = decimal.Parse(service.Amount) - decimal.Round(income);
+                        if((service.Amount != "0" && service.OldAmount != "0"))
+                        {
+                            decimal income = (decimal.Parse(service.Amount) * 100) / 110;
+                            decimal tax = decimal.Parse(service.Amount) - decimal.Round(income);
 
-                        //income record
-                        var incomeRecord = new Document(maxOrder, topYar.RetrivalRef, topYar.TrackingNo, topYar.TransactionDate
-                            , topYar.TransactionTime, topYar.FinancialDate, topYar.Iban, topYar.Amount, topYar.PrincipalAmount
-                            , topYar.CardNo, topYar.Terminal, topYar.InstallationPlace, topYar.ServiceCode, service.ServiceName
-                            , topYar.ProvinceName, topYar.SubProvince, null, ServiceCertain.CertainCode
-                            , (province.CodeLevel4 != null) ? province.CodeLevel4 : service.CodeLevel4,
-                            province.ProvinceCode, service.CodeLevel6, description, "0", decimal.Round(income).ToString(), year, month);
-                        documents.Add(incomeRecord);
-                        //tax record
-                        var taxRecord = new Document(maxOrder, topYar.RetrivalRef, topYar.TrackingNo, topYar.TransactionDate
-                            , topYar.TransactionTime, topYar.FinancialDate, topYar.Iban, topYar.Amount, topYar.PrincipalAmount
-                            , topYar.CardNo, topYar.Terminal, topYar.InstallationPlace, topYar.ServiceCode, service.ServiceName
-                            , topYar.ProvinceName, topYar.SubProvince, null, taxCertains.CertainCode
-                            , province.CodeLevel4 ?? service.CodeLevel4, null, null
-                            , description, "0", tax.ToString(), year, month);
-                        documents.Add(taxRecord);
+                            //income record
+                            var incomeRecord = new Document(maxOrder, topYar.RetrivalRef, topYar.TrackingNo, topYar.TransactionDate
+                                , topYar.TransactionTime, topYar.FinancialDate, topYar.Iban, topYar.Amount, topYar.PrincipalAmount
+                                , topYar.CardNo, topYar.Terminal, topYar.InstallationPlace, topYar.ServiceCode, service.ServiceName
+                                , topYar.ProvinceName, topYar.SubProvince, null, ServiceCertain.CertainCode
+                                , (province.CodeLevel4 != null) ? province.CodeLevel4 : service.CodeLevel4,
+                                province.ProvinceCode, service.CodeLevel6, description, "0", decimal.Round(income).ToString(), year, month);
+                            documents.Add(incomeRecord);
+                            //tax record
+                            var taxRecord = new Document(maxOrder, topYar.RetrivalRef, topYar.TrackingNo, topYar.TransactionDate
+                                , topYar.TransactionTime, topYar.FinancialDate, topYar.Iban, topYar.Amount, topYar.PrincipalAmount
+                                , topYar.CardNo, topYar.Terminal, topYar.InstallationPlace, topYar.ServiceCode, service.ServiceName
+                                , topYar.ProvinceName, topYar.SubProvince, null, taxCertains.CertainCode
+                                , province.CodeLevel4 ?? service.CodeLevel4, null, null
+                                , description, "0", tax.ToString(), year, month);
+                            documents.Add(taxRecord);
+                        }
+                        
                     }
 
                     else
@@ -723,7 +727,7 @@ internal class DocumentService : IDocumentService
                         }
                     }
 
-                    else if (!service.IncludeTax && (service.Amount != "0" || service.OldAmount != "0"))
+                    else if (!service.IncludeTax && (service.Amount != "0" && service.OldAmount != "0"))
                     {
                         var ServiceCertain = _certainRepository.Get(service.CertainId);
                         var serviceAmount = services.Sum(s => long.Parse(s.Amount));
