@@ -9,4 +9,5 @@ public class SummaryDocuments
     public DocumentMonth Month { get; set; }
     public int Count { get; set; }
     public long CreditAmount { get; set; }
+    public long DebtAmount { get; set; }
 }

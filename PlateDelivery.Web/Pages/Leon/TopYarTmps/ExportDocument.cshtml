@@ -54,6 +54,7 @@
                                                 <th style="width: 50px;">ماه</th>
                                                 <th style="width: 50px;">روز</th>
                                                 <th style="width: 50px;">مبلغ اداره مالیات</th>
+                                                <th style="width: 50px;">مبلغ درآمد</th>
                                                 <th style="width: 100px;">دریافت فایل اسناد</th>
                                             </tr>
                                         </thead>
@@ -70,6 +71,7 @@
                                                     <td>@item.Month.GetDescription()</td>
                                                     <td>@item.DocumentDate.Substring(6, 2)</td>
                                                     <td>@item.CreditAmount.ToString("##,# ریال")</td>
+                                                    <td>@item.DebtAmount.ToString("##,# ریال")</td>
                                                     <td>
                                                         <a href="/Leon/TopYarTmps/ExportExcel/@item.DocumentDate" class="btn btn-info btn-xs">دریافت خروجی اکسل</a>
                                                     </td>
@@ -101,7 +103,7 @@
                                 {
 
                                     <a class="btn btn-default" href="/Leon/TopYarTmps/ExportDocument?pageId=1&fdy=@Model.DocumentYears&fdm=@Model.DocumentMonth">اولین صفحه</a>
-                                    <a class="btn btn-default" href="/Leon/TopYarTmps/ExportDocument?pageId=@(Model.SummaryExportDocumentViewModel.CurrentPage-1)&fdy=@Model.DocumentYears&fdm=@Model.DocumentMonth">قبلی</a>
+                                    <a class="btn btn-default" href="/Leon/TopYarTmps/ExportDocument?pageId=@(Model.SummaryExportDocumentViewModel.CurrentPage - 1)&fdy=@Model.DocumentYears&fdm=@Model.DocumentMonth">قبلی</a>
                                 }
 
                                 @if (Model.SummaryExportDocumentViewModel.CurrentPage + 4 <= Model.SummaryExportDocumentViewModel.PageCount)
@@ -109,7 +111,7 @@
                                     @for (int i = Model.SummaryExportDocumentViewModel.CurrentPage; i <= Model.SummaryExportDocumentViewModel.CurrentPage + 4; i++)
                                     {
 
-                                        <a href="/Leon/TopYarTmps/ExportDocument?pageId=@i&fdy=@Model.DocumentYears&fdm=@Model.DocumentMonth" class="btn btn-default @((i==Model.SummaryExportDocumentViewModel.CurrentPage)? "btn btn-info" : "")">@i</a>
+                                        <a href="/Leon/TopYarTmps/ExportDocument?pageId=@i&fdy=@Model.DocumentYears&fdm=@Model.DocumentMonth" class="btn btn-default @((i == Model.SummaryExportDocumentViewModel.CurrentPage) ? "btn btn-info" : "")">@i</a>
 
                                     }
                                 }
@@ -117,7 +119,7 @@
                                 {
                                     for (int i = Model.SummaryExportDocumentViewModel.CurrentPage; i <= Model.SummaryExportDocumentViewModel.PageCount; i++)
                                     {
-                                        <a href="/Leon/TopYarTmps/ExportDocument?pageId=@i&fdy=@Model.DocumentYears&fdm=@Model.DocumentMonth" class="btn btn-default @((i==Model.SummaryExportDocumentViewModel.CurrentPage)? "btn btn-info" : "")">@i</a>
+                                        <a href="/Leon/TopYarTmps/ExportDocument?pageId=@i&fdy=@Model.DocumentYears&fdm=@Model.DocumentMonth" class="btn btn-default @((i == Model.SummaryExportDocumentViewModel.CurrentPage) ? "btn btn-info" : "")">@i</a>
                                     }
                                 }
 

@@ -1427,6 +1427,21 @@ internal class DocumentService : IDocumentService
         .Sum(d => Convert.ToInt64(d.Credit));
     }
 
+    public (long CreditSum, long DebtSum) GetDocumentsCreditAndDebtSumByDate(string docDate)
+    {
+        var query = _repository.GetDocumentByDate(docDate); // IQueryable
+
+        long creditSum = query
+            .Where(r => r.CertainCode == "60120" || r.CertainCode == "69090")
+            .Sum(r => Convert.ToInt64(r.Credit));
+
+        long debtSum = query
+            .Where(r => r.CertainCode == "10101" && r.Debt != "0")
+            .Sum(r => Convert.ToInt64(r.Debt));
+
+        return (creditSum, debtSum);
+    }
+
     public List<Document> GetDocumentsByDocDateForTax(string docDate)
     {
         List<string> validCertains = new() { "60120", "69090" };
@@ -1478,7 +1493,8 @@ internal class DocumentService : IDocumentService
         foreach (var item in pagedGroupedData)
         {
             // این متد باید بهینه شود - فقط داده‌های مورد نیاز را بگیرد
-            var creditAmount = GetDocumentsCreditSumByDate(item.docDate);
+            //var creditAmount = GetDocumentsCreditSumByDate(item.docDate);
+            var debtCreditAmounts = GetDocumentsCreditAndDebtSumByDate(item.docDate);
 
             summaryDocuments.Add(new SummaryDocuments()
             {
@@ -1486,7 +1502,8 @@ internal class DocumentService : IDocumentService
                 Month = item.month,
                 DocumentDate = item.docDate,
                 Count = item.Count,
-                CreditAmount = creditAmount
+                CreditAmount = debtCreditAmounts.CreditSum,
+                DebtAmount = debtCreditAmounts.DebtSum
             });
         }
 
